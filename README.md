@@ -427,7 +427,10 @@ test/
 ├── format.test.ts             # 402 formatter cases
 ├── venice-client.test.ts      # HTTP client + real mock Venice
 ├── tools.test.ts              # tool registry (45 tools) + endpoint/method/body mappings
+├── api-fields.test.ts         # video tools against the request fields the API spec documents
 ├── integration.test.ts        # end-to-end JSON-RPC over stdio against a mock Venice
+├── fixtures/
+│   └── api-fields.json        # request fields from the live API spec, by schema
 └── helpers/
     ├── stub-client.ts         # in-process VeniceClient stub
     └── mock-venice-server.ts  # real http.Server fake of Venice for integration tests
@@ -436,6 +439,8 @@ test/
 The integration suite spawns the compiled CLI and speaks JSON-RPC on its stdin/stdout, exercising `initialize` → `tools/list` → `tools/call` → `resources/list` → `resources/read` against a real HTTP mock Venice in three auth scenarios (API key only, SIWX only, no auth).
 
 Security regression tests exercise HTTP Host/Origin validation, pre-parser authentication and transport cleanup using local fixtures and synthetic credentials.
+
+`api-fields.test.ts` fails when the API spec documents a request field that `venice_video_quote` or `venice_video_generate` would drop, or a tool takes a field the spec doesn't document, unless the test lists it as a known gap or extra. The fields come from `test/fixtures/api-fields.json`, which the API spec workflow compares with the live spec every Monday and on pull requests that change it. When the spec changes, run `scripts/check-api-fields.sh --write` (needs curl, jq and [yq](https://github.com/mikefarah/yq) v4) to update the file, then make the test pass.
 
 ### End-to-end with live Venice + Base EVM harness
 
