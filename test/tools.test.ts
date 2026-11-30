@@ -3666,6 +3666,12 @@ describe('video tool schemas', () => {
     assert.match(get('venice_video_generate').inputSchema.hdr.description ?? '', /400/)
     assert.doesNotMatch(get('venice_video_quote').inputSchema.hdr.description ?? '', /default/i)
     assert.doesNotMatch(get('venice_video_generate').inputSchema.hdr.description ?? '', /default/i)
+    for (const name of ['venice_video_quote', 'venice_video_generate']) {
+      const description = get(name).inputSchema.hdr.description ?? ''
+      assert.match(description, /hdrResolutions/)
+      assert.match(description, /venice_model_details/)
+      assert.doesNotMatch(description, /kling/i, 'which models support HDR comes from their constraints, not the description')
+    }
 
     const quoted = await get('venice_video_quote').handler(quote.parse(hdrQuote))
     assert.equal(quoted.isError, undefined)
