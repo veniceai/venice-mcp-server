@@ -83,7 +83,7 @@ async function phaseEmpty() {
     log('calling venice_chat with cheap prompt...')
     const result = await mcp.callTool('venice_chat', {
       messages: [{ role: 'user', content: 'Say "ok" and nothing else.' }],
-      model: 'deepseek-v4-flash-0731',
+      model: 'deepseek-v4-1-flash-1017',
       max_tokens: 8,
     })
     log('response received:')
@@ -184,7 +184,7 @@ async function phaseFunded() {
     log('calling venice_chat...')
     const result = await mcp.callTool('venice_chat', {
       messages: [{ role: 'user', content: 'Say exactly: hello from x402' }],
-      model: 'deepseek-v4-flash-0731',
+      model: 'deepseek-v4-1-flash-1017',
       max_tokens: 24,
       temperature: 0,
     })

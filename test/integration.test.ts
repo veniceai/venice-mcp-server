@@ -446,7 +446,7 @@ describe('integration — JSON-RPC over stdio with mock Venice', () => {
     assert.equal(r.error, undefined)
     const text = (r.result as { content: Array<{ text: string }> }).content[0].text
     assert.match(text, /auth=Bearer vk_integration/)
-    assert.match(text, /model=deepseek-v4-flash-0731/)
+    assert.match(text, /model=deepseek-v4-1-flash-1017/)
     const call = venice.calls.filter((candidate) => candidate.path === '/v1/chat/completions').at(-1)!
     assert.equal((call.body as { stream: boolean }).stream, false)
     assert.equal(call.headers.accept, 'application/json')
