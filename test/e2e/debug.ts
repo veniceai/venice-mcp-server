@@ -35,7 +35,7 @@ const res = await fetch('https://api.venice.ai/api/v1/chat/completions', {
     'SIGN-IN-WITH-X': token,
   },
   body: JSON.stringify({
-    model: 'deepseek-v4-flash-0731',
+    model: 'deepseek-v4-1-flash-1017',
     messages: [{ role: 'user', content: 'hi' }],
     max_tokens: 4,
   }),
