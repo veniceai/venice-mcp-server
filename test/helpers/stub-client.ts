@@ -294,9 +294,9 @@ function defaultResponse(path: string, _binary?: boolean, _eventStream?: boolean
   if (path.startsWith('/v1/augment/text-parser')) return { text: 'parsed text' }
   if (path.startsWith('/v1/crypto/rpc')) return { jsonrpc: '2.0', result: '0x1', id: 1 }
   if (path.startsWith('/v1/models/traits'))
-    return { data: { default: 'deepseek-v4-flash-0731' }, object: 'list', type: 'text' }
+    return { data: { default: 'deepseek-v4-1-flash-1017' }, object: 'list', type: 'text' }
   if (path.startsWith('/v1/models/compatibility_mapping'))
-    return { data: { 'gpt-4o': 'deepseek-v4-flash-0731' }, object: 'list', type: 'text' }
+    return { data: { 'gpt-4o': 'deepseek-v4-1-flash-1017' }, object: 'list', type: 'text' }
   if (path.startsWith('/v1/models?type=tts'))
     return {
       data: [{
@@ -342,7 +342,7 @@ function defaultResponse(path: string, _binary?: boolean, _eventStream?: boolean
   if (path.startsWith('/v1/models'))
     return {
       data: [
-        { id: 'deepseek-v4-flash-0731', type: 'text' },
+        { id: 'deepseek-v4-1-flash-1017', type: 'text' },
         {
           id: 'e2ee-qwen3-5-122b-a10b',
           type: 'text',

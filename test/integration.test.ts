@@ -86,7 +86,7 @@ const billingCsv = (rows: typeof billingRows) =>
 
 const textModelCatalog = {
   data: [
-    { id: 'deepseek-v4-flash-0731', type: 'text' },
+    { id: 'deepseek-v4-1-flash-1017', type: 'text' },
     {
       id: 'e2ee-qwen3-5-122b-a10b',
       type: 'text',
@@ -142,11 +142,11 @@ describe('integration — JSON-RPC over stdio with mock Venice', () => {
       },
       {
         match: 'GET /v1/models/traits',
-        reply: { data: { default: 'deepseek-v4-flash-0731' }, object: 'list', type: 'text' },
+        reply: { data: { default: 'deepseek-v4-1-flash-1017' }, object: 'list', type: 'text' },
       },
       {
         match: 'GET /v1/models/compatibility_mapping',
-        reply: { data: { 'gpt-4o': 'deepseek-v4-flash-0731' }, object: 'list', type: 'text' },
+        reply: { data: { 'gpt-4o': 'deepseek-v4-1-flash-1017' }, object: 'list', type: 'text' },
       },
       {
         match: 'GET /v1/models?type=image',
@@ -446,7 +446,7 @@ describe('integration — JSON-RPC over stdio with mock Venice', () => {
     assert.equal(r.error, undefined)
     const text = (r.result as { content: Array<{ text: string }> }).content[0].text
     assert.match(text, /auth=Bearer vk_integration/)
-    assert.match(text, /model=deepseek-v4-flash-0731/)
+    assert.match(text, /model=deepseek-v4-1-flash-1017/)
     const call = venice.calls.filter((candidate) => candidate.path === '/v1/chat/completions').at(-1)!
     assert.equal((call.body as { stream: boolean }).stream, false)
     assert.equal(call.headers.accept, 'application/json')
@@ -906,7 +906,7 @@ describe('integration — JSON-RPC over stdio with mock Venice', () => {
     const r = (await rpc.request('resources/read', { uri: 'venice://models' })) as RpcResult
     assert.equal(r.error, undefined)
     const text = (r.result as { contents: Array<{ text: string }> }).contents[0].text
-    assert.match(text, /deepseek-v4-flash-0731/)
+    assert.match(text, /deepseek-v4-1-flash-1017/)
     assert.ok(venice.calls.some((call) => call.method === 'GET' && call.path === '/v1/models?type=all'))
   })
 
@@ -924,7 +924,7 @@ describe('integration — JSON-RPC over stdio with mock Venice', () => {
       name: 'venice_model_traits',
       arguments: {},
     })) as RpcResult
-    assert.match(JSON.stringify(traits.result), /deepseek-v4-flash-0731/)
+    assert.match(JSON.stringify(traits.result), /deepseek-v4-1-flash-1017/)
 
     const compatibility = (await rpc.request('tools/call', {
       name: 'venice_model_compatibility_mapping',

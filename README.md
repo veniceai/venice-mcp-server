@@ -175,7 +175,7 @@ List, get, and rate-limit logs require an ADMIN `VENICE_API_KEY`. `venice_api_ke
 | Env var | Default | Notes |
 |---|---|---|
 | `VENICE_API_KEY` | _(none)_ | Your Venice API key. The simplest setup. |
-| `VENICE_DEFAULT_CHAT_MODEL` | `deepseek-v4-flash-0731` | |
+| `VENICE_DEFAULT_CHAT_MODEL` | `deepseek-v4-1-flash-1017` | |
 | `VENICE_DEFAULT_IMAGE_MODEL` | `flux-2-pro` | |
 | `VENICE_DEFAULT_TTS_MODEL` | `tts-kokoro` | |
 | `VENICE_DEFAULT_ASR_MODEL` | `openai/whisper-large-v3` | |
