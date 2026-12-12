@@ -2205,13 +2205,13 @@ describe('tool output shaping', () => {
     const { get } = setup()
     const traits = await get('venice_model_traits').handler({} as never)
     assert.deepEqual(traits.structuredContent, {
-      data: { default: 'deepseek-v4-flash-0731' },
+      data: { default: 'deepseek-v4-1-flash-1017' },
       object: 'list',
       type: 'text',
     })
     const compatibility = await get('venice_model_compatibility_mapping').handler({} as never)
     assert.deepEqual(compatibility.structuredContent, {
-      data: { 'gpt-4o': 'deepseek-v4-flash-0731' },
+      data: { 'gpt-4o': 'deepseek-v4-1-flash-1017' },
       object: 'list',
       type: 'text',
     })
