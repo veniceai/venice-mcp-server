@@ -46,7 +46,7 @@
     "prepublishOnly": "npm run build"
   },
   "engines": {
-    "node": ">=20"
+    "node": "^22.24.0 || ^24.24.0 || >=26.15.1"
   },
   "keywords": [
     "mcp",

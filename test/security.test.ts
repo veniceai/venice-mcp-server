@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { isAuthorizedBearerHeader, isLoopbackHost, isValidSessionId, validateHttpAuthConfig } from '../src/transports/http.js'
-import { decodeDataUrl, fetchUploadSource, validateRemoteUrl } from '../src/tools/remote-fetch.js'
+import { decodeDataUrl, fetchUploadSource, pinnedRequestOptions, validateRemoteUrl } from '../src/tools/remote-fetch.js'
 
 const publicLookup = async () => ['93.184.216.34']
 const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
@@ -312,6 +312,21 @@ describe('remote upload fetch security', () => {
 
     assert.deepEqual(pinned, ['assets.example:93.184.216.34'])
     assert.equal(source.filename, 'image.png')
+  })
+
+  it('strips IPv6 brackets and omits SNI for an IP literal URL', () => {
+    const options = pinnedRequestOptions(new URL('https://[2606:4700::1111]:8443/a.png'), '2606:4700::1111', new AbortController().signal)
+
+    assert.equal(options.hostname, '2606:4700::1111')
+    assert.equal(options.servername, undefined)
+    assert.deepEqual(options.headers, { Host: '[2606:4700::1111]:8443' })
+  })
+
+  it('sends the DNS hostname as SNI for a regular hostname URL', () => {
+    const options = pinnedRequestOptions(new URL('https://assets.example/a.png'), '93.184.216.34', new AbortController().signal)
+
+    assert.equal(options.hostname, 'assets.example')
+    assert.equal(options.servername, 'assets.example')
   })
 })
 
