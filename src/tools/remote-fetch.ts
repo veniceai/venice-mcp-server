@@ -257,32 +257,7 @@ async function fetchPinnedRemoteUrl(
 
 async function requestPinnedAddress(url: URL, address: string, signal: AbortSignal): Promise<Response> {
   const client = url.protocol === 'https:' ? https : http
-  const family = isIP(address)
-  if (family !== 4 && family !== 6) throw new Error(`Refusing to fetch invalid resolved address: ${address}`)
-
-  const options: RequestOptions & { servername?: string } = {
-    protocol: url.protocol,
-    hostname: url.hostname,
-    port: url.port ? Number(url.port) : undefined,
-    path: `${url.pathname}${url.search}`,
-    method: 'GET',
-    headers: { Host: url.host },
-    signal,
-    lookup: ((_hostname, options, callback) => {
-      // Node ≥22 passes { all: true } to custom lookup functions; the callback
-      // then expects an array of { address, family } objects rather than the
-      // legacy (address, family) positional form.
-      if ((options as { all?: boolean }).all) {
-        ;(callback as unknown as (err: null, addrs: Array<{ address: string; family: number }>) => void)(
-          null,
-          [{ address, family }],
-        )
-      } else {
-        callback(null, address, family)
-      }
-    }) as RequestOptions['lookup'],
-  }
-  if (url.protocol === 'https:') options.servername = url.hostname
+  const options = pinnedRequestOptions(url, address, signal)
 
   return new Promise((resolve, reject) => {
     const req = client.request(options, (res) => {
@@ -321,6 +296,39 @@ async function requestPinnedAddress(url: URL, address: string, signal: AbortSign
     })
     req.end()
   })
+}
+
+/** Builds request options that connect to the already-validated address for `url`. */
+export function pinnedRequestOptions(url: URL, address: string, signal: AbortSignal): RequestOptions & { servername?: string } {
+  const family = isIP(address)
+  if (family !== 4 && family !== 6) throw new Error(`Refusing to fetch invalid resolved address: ${address}`)
+
+  const bareHostname = stripIpv6Brackets(url.hostname)
+  const options: RequestOptions & { servername?: string } = {
+    protocol: url.protocol,
+    hostname: bareHostname,
+    port: url.port ? Number(url.port) : undefined,
+    path: `${url.pathname}${url.search}`,
+    method: 'GET',
+    headers: { Host: url.host },
+    signal,
+    lookup: ((_hostname, options, callback) => {
+      // Node ≥22 passes { all: true } to custom lookup functions; the callback
+      // then expects an array of { address, family } objects rather than the
+      // legacy (address, family) positional form.
+      if ((options as { all?: boolean }).all) {
+        ;(callback as unknown as (err: null, addrs: Array<{ address: string; family: number }>) => void)(
+          null,
+          [{ address, family }],
+        )
+      } else {
+        callback(null, address, family)
+      }
+    }) as RequestOptions['lookup'],
+  }
+  // RFC 6066 forbids IP literals in SNI, so only send a server name for DNS hostnames.
+  if (url.protocol === 'https:' && isIP(bareHostname) === 0) options.servername = bareHostname
+  return options
 }
 
 async function lookupHostname(hostname: string): Promise<string[]> {
