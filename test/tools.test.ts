@@ -488,6 +488,7 @@ const MAPPINGS: Mapping[] = [
     // Real Venice endpoint is POST not GET
     expectMethod: 'POST',
     expectPath: '/v1/audio/quote',
+    expectAuth: 'apiKey',
     expectBodyContains: { model: 'elevenlabs-music', duration_seconds: 60 },
   },
 
@@ -3833,5 +3834,181 @@ describe('venice_image_multi_edit request body', () => {
     const body = stub.calls.at(-1)!.body as Record<string, unknown>
     assert.equal(body.modelId, 'qwen-edit')
     assert.equal('model' in body, false)
+  })
+})
+
+describe('voice-changer audio quote and music queue guard', () => {
+  it('routes known voice-changer quotes to /v1/audio/voice-changer/quote without extra catalog calls', async () => {
+    const { stub, get } = setup()
+    const tool = get('venice_audio_quote')
+    const schema = z.object(tool.inputSchema)
+
+    for (const [model, duration_seconds] of [
+      ['elevenlabs-voice-changer', 60],
+      ['ElevenLabs-Voice-Changer', '60'],
+      [' elevenlabs-voice-changer ', 300],
+    ] as const) {
+      const result = await tool.handler(schema.parse({ model, duration_seconds }))
+      assert.equal(result.isError, undefined)
+      assert.equal(JSON.parse((result.content[0] as { text: string }).text).quote, 0.35)
+    }
+
+    assert.equal(stub.callsTo('/v1/models?type=music').length, 0)
+    assert.equal(stub.callsTo('/v1/audio/quote').length, 0)
+    const vcCalls = stub.callsTo('/v1/audio/voice-changer/quote')
+    assert.equal(vcCalls.length, 3)
+    assert.deepEqual(vcCalls.map((c) => c.auth), ['apiKey', 'apiKey', 'apiKey'])
+    assert.deepEqual(vcCalls.map((c) => c.body), [
+      { model: 'elevenlabs-voice-changer', duration_seconds: 60 },
+      { model: 'ElevenLabs-Voice-Changer', duration_seconds: '60' },
+      { model: 'elevenlabs-voice-changer', duration_seconds: 300 },
+    ])
+  })
+
+  it('preserves API-key auth on audio quotes and suppresses SIWX when no API key is configured', async () => {
+    const withKey = setup(loadConfig({ VENICE_API_KEY: 'key', VENICE_SIWX_TOKEN: 'siwx' }))
+    await withKey.get('venice_audio_quote').handler({ model: 'elevenlabs-music', duration_seconds: 60 } as never)
+    await withKey.get('venice_audio_quote').handler({ model: 'elevenlabs-voice-changer', duration_seconds: 60 } as never)
+    assert.equal(withKey.stub.callsTo('/v1/audio/quote')[0].auth, 'apiKey')
+    assert.equal(withKey.stub.callsTo('/v1/audio/voice-changer/quote')[0].auth, 'apiKey')
+
+    const walletOnly = setup(loadConfig({ VENICE_SIWX_TOKEN: 'siwx' }))
+    await walletOnly.get('venice_audio_quote').handler({ model: 'ace-step-15', duration_seconds: 60 } as never)
+    await walletOnly.get('venice_audio_quote').handler({ model: 'elevenlabs-voice-changer', duration_seconds: 60 } as never)
+    assert.equal(walletOnly.stub.callsTo('/v1/audio/quote')[0].auth, 'none')
+    assert.equal(walletOnly.stub.callsTo('/v1/audio/voice-changer/quote')[0].auth, 'none')
+    assert.equal(walletOnly.stub.callsTo('/v1/models?type=music').length, 0)
+  })
+
+  it('rejects missing duration_seconds and unsupported character_count locally for voice-changer quotes', async () => {
+    const { stub, get } = setup()
+    const tool = get('venice_audio_quote')
+    const schema = z.object(tool.inputSchema)
+
+    const missingDuration = await tool.handler(schema.parse({ model: 'elevenlabs-voice-changer' }))
+    assert.equal(missingDuration.isError, true)
+    assert.match((missingDuration.content[0] as { text: string }).text, /duration_seconds/)
+
+    const withCharCount = await tool.handler(
+      schema.parse({ model: 'elevenlabs-voice-changer', duration_seconds: 60, character_count: 250 }),
+    )
+    assert.equal(withCharCount.isError, true)
+    assert.match((withCharCount.content[0] as { text: string }).text, /character_count/)
+
+    assert.equal(stub.calls.length, 0)
+  })
+
+  it('keeps ordinary music models on /v1/audio/quote with a single request and preserves 4xx redaction', async () => {
+    const stub = new StubClient({
+      '/v1/audio/voice-changer/quote': () => {
+        throw new VeniceUpstreamError({
+          status: 400,
+          message: 'bad request',
+          body: { error: 'sensitive upstream validation detail' },
+        })
+      },
+    })
+    const tool = buildTools(stub.asClient(), cfg).find((t) => t.name === 'venice_audio_quote')!
+    const schema = z.object(tool.inputSchema)
+
+    for (const model of ['ace-step-15', 'elevenlabs-music']) {
+      const result = await tool.handler(schema.parse({ model, duration_seconds: 60 }))
+      assert.equal(result.isError, undefined)
+    }
+    assert.equal(stub.calls.length, 2)
+    assert.deepEqual(
+      stub.callsTo('/v1/audio/quote').map((c) => c.body),
+      [
+        { model: 'ace-step-15', duration_seconds: 60 },
+        { model: 'elevenlabs-music', duration_seconds: 60 },
+      ],
+    )
+
+    const failed = await tool.handler({ model: 'elevenlabs-voice-changer', duration_seconds: 301 } as never)
+    assert.equal(failed.isError, true)
+    const text = (failed.content[0] as { text: string }).text
+    assert.equal(text, 'Venice API error 400: upstream request failed.')
+    assert.doesNotMatch(text, /sensitive upstream/)
+  })
+
+  it('blocks venice_music_generate locally for voice-changer models without posting to /v1/audio/queue', async () => {
+    const { stub, get } = setup()
+    const tool = get('venice_music_generate')
+    const schema = z.object(tool.inputSchema)
+
+    const result = await tool.handler(schema.parse({ prompt: 'convert voice', model: 'ElevenLabs-Voice-Changer' }))
+    assert.equal(result.isError, true)
+    const text = (result.content[0] as { text: string }).text
+    assert.match(text, /source recording/i)
+    assert.match(text, /\/v1\/audio\/queue/)
+    assert.equal(stub.calls.length, 0)
+  })
+
+  it('exposes voice_changer on compact rows, remembers catalog discoveries, and ignores malformed catalog rows', async () => {
+    let catalogCall = 0
+    const stub = new StubClient({
+      '/v1/models?type=music': () => {
+        catalogCall++
+        if (catalogCall === 1) {
+          return {
+            data: [
+              {
+                id: 'future-voice-changer',
+                type: 'music',
+                model_spec: { name: 'Future Voice Changer', voice_changer: true, privacy: 'anonymized' },
+              },
+              {
+                id: 'ace-step-15',
+                type: 'music',
+                model_spec: { name: 'ACE Step 1.5', voice_changer: false, privacy: 'anonymized' },
+              },
+            ],
+          }
+        }
+        if (catalogCall === 2) {
+          return { data: [{ id: 'bad-spec', type: 'music', model_spec: [] }] }
+        }
+        if (catalogCall === 3) {
+          return { data: [{ id: 'bad-flag', type: 'music', model_spec: { voice_changer: 'true' } }] }
+        }
+        return { data: [{ id: 'details-voice-changer', type: 'music', model_spec: { voice_changer: true } }] }
+      },
+    })
+    const tools = buildTools(stub.asClient(), cfg)
+    const get = (name: string) => tools.find((t) => t.name === name)!
+
+    const listed = await get('venice_list_models').handler({ type: 'music' } as never)
+    assert.equal(listed.isError, undefined)
+    const rows = JSON.parse((listed.content[0] as { text: string }).text).data as Array<Record<string, unknown>>
+    assert.equal(rows[0].voice_changer, true)
+    assert.equal('voice_changer' in rows[1], false)
+
+    await get('venice_list_models').handler({ type: 'music' } as never)
+    await get('venice_list_models').handler({ type: 'music' } as never)
+
+    const quoted = await get('venice_audio_quote').handler({ model: 'future-voice-changer', duration_seconds: 45 } as never)
+    assert.equal(quoted.isError, undefined)
+    assert.deepEqual(stub.callsTo('/v1/audio/voice-changer/quote')[0].body, {
+      model: 'future-voice-changer',
+      duration_seconds: 45,
+    })
+
+    const queued = await get('venice_music_generate').handler({ prompt: 'convert', model: 'future-voice-changer' } as never)
+    assert.equal(queued.isError, true)
+    assert.equal(stub.callsTo('/v1/audio/queue').length, 0)
+
+    await get('venice_model_details').handler({ model_id: 'details-voice-changer', type: 'music' } as never)
+    const detailsQuoted = await get('venice_audio_quote').handler({ model: 'details-voice-changer', duration_seconds: 30 } as never)
+    assert.equal(detailsQuoted.isError, undefined)
+    assert.equal(stub.callsTo('/v1/audio/voice-changer/quote').length, 2)
+  })
+
+  it('describes voice-changer behavior via catalog metadata rather than hardcoding model ids', () => {
+    const { get } = setup()
+    for (const name of ['venice_audio_quote', 'venice_music_generate']) {
+      const desc = get(name).description
+      assert.match(desc, /voice_changer/)
+      assert.doesNotMatch(desc, /elevenlabs-voice-changer/i)
+    }
   })
 })
