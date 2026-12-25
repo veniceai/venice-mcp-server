@@ -78,13 +78,13 @@ Every tool declares explicit `readOnlyHint`, `destructiveHint`, `idempotentHint`
 | `venice_tts` | Convert text to speech. Supports cloned voices, temperature, and Venice's streaming flag; MCP returns the completed audio as one buffered result. |
 | `venice_asr` | Transcribe audio from a URL as JSON or text, with optional word and character timestamps. |
 | `venice_voice_clone` | Discover live model-scoped voice metadata, or clone a voice from a sample audio URL for `tts-chatterbox-hd` (default) or `tts-minimax-speech-02-hd`. Cloned voices are returned as a `vv_<id>` handle to pass as the `venice_tts` voice. |
-| `venice_audio_quote` | Get a price quote for music generation BEFORE queuing. |
+| `venice_audio_quote` | Get a price quote for music generation or voice-changer models BEFORE queuing. Known and catalog-discovered voice-changer models (`voice_changer: true`) route to `/v1/audio/voice-changer/quote` and require `duration_seconds`. |
 
 ### 🎵 Music
 
 | Tool | Description |
 |---|---|
-| `venice_music_generate` | Queue music generation. Uses the live QueueAudioRequest fields: `force_instrumental`, `lyrics_prompt`, `lyrics_optimizer`, `loop`, `voice`, `language_code`, `speed`, and model-specific `duration_seconds`. Deprecated `instrumental` / `lyrics` are still accepted as aliases. |
+| `venice_music_generate` | Queue music generation. Uses the live QueueAudioRequest fields: `force_instrumental`, `lyrics_prompt`, `lyrics_optimizer`, `loop`, `voice`, `language_code`, `speed`, and model-specific `duration_seconds`. Deprecated `instrumental` / `lyrics` are still accepted as aliases. Known and catalog-discovered voice-changer models (`voice_changer: true`) are rejected locally because they require source-recording conversion. |
 | `venice_music_status` | Check status of a queued music job. Returns JSON progress while `PROCESSING`, then either embedded audio or a `download_url` resource link. |
 | `venice_music_complete` | Mark a completed music job as downloaded and delete server-side media. |
 
@@ -360,7 +360,7 @@ Set both `VENICE_API_KEY` AND `VENICE_SIWX_TOKEN` — API key wins. SIWX is only
 | `venice_model_compatibility_mapping` | `GET /v1/models/compatibility_mapping` |
 | `venice_voice_clone` (`list`) / `venice://voices` | `GET /v1/models?type=tts` |
 | `venice_image_styles` | `GET /v1/image/styles` |
-| `venice_audio_quote` | `POST /v1/audio/quote` |
+| `venice_audio_quote` | `POST /v1/audio/quote` (`POST /v1/audio/voice-changer/quote` for `voice_changer: true` models) |
 | `venice_video_quote` | `POST /v1/video/quote` |
 | `venice_crypto_networks` | `GET /v1/crypto/rpc/networks` |
 | `venice_tee_attestation` | `GET /v1/tee/attestation?model=:model&nonce=:64_hex_chars` |

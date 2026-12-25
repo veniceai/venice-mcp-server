@@ -288,6 +288,7 @@ function defaultResponse(path: string, _binary?: boolean, _eventStream?: boolean
   if (path.startsWith('/v1/audio/retrieve'))
     return { status: 'COMPLETED', download_url: 'https://stub/m.mp3' }
   if (path.startsWith('/v1/audio/complete')) return { success: true }
+  if (path.startsWith('/v1/audio/voice-changer/quote')) return { duration_seconds: 60, quote: 0.35 }
   if (path.startsWith('/v1/audio/quote')) return { quote: 0.1 }
   if (path.startsWith('/v1/augment/search')) return { results: [{ url: 'https://x', snippet: 's' }] }
   if (path.startsWith('/v1/augment/scrape')) return { markdown: '# stub' }

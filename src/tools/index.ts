@@ -20,7 +20,7 @@
  *      - models, models/traits
  *      - crypto/rpc/networks
  *      - image/styles
- *      - audio/quote, video/quote
+ *      - audio/quote, audio/voice-changer/quote, video/quote
  *      - x402/top-up requirement discovery
  *      - tee/attestation, tee/signature
  *   👛 SIWX only:
@@ -380,6 +380,34 @@ const MODEL_LIST_MAX_LIMIT = 200
 // hundreds of KB; pages stop early at this budget and report next_offset.
 const MODEL_LIST_MAX_PAGE_CHARS = 64 * 1024
 
+const KNOWN_VOICE_CHANGER_MODELS = new Set(['elevenlabs-voice-changer'])
+const VOICE_CHANGER_MUSIC_QUEUE_ERROR =
+  'Voice-changer models convert a source recording and are not supported on /v1/audio/queue. ' +
+  'This server does not wrap voice-changer queuing yet; pick a music generation model without voice_changer: true from venice_list_models({ type: "music" }).'
+
+function normalizeModelId(model: string): string {
+  return model.trim().toLowerCase()
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function extractVoiceChangerIds(models: unknown): Set<string> | undefined {
+  if (!Array.isArray(models)) return undefined
+  const found = new Set<string>()
+  for (const model of models) {
+    if (!isPlainObject(model) || typeof model.id !== 'string') return undefined
+    const spec = model.model_spec
+    if (spec !== undefined && spec !== null && !isPlainObject(spec)) return undefined
+    if (spec && spec.voice_changer !== undefined && typeof spec.voice_changer !== 'boolean') return undefined
+    if (spec?.voice_changer === true) {
+      found.add(normalizeModelId(model.id))
+    }
+  }
+  return found
+}
+
 function compactModel(model: ModelCatalogItem): Record<string, unknown> {
   const spec = model.model_spec ?? {}
   const capabilities = spec.capabilities
@@ -399,6 +427,7 @@ function compactModel(model: ModelCatalogItem): Record<string, unknown> {
     privacy: spec.privacy,
     offline: spec.offline === true ? true : undefined,
     beta: spec.betaModel === true ? true : undefined,
+    voice_changer: spec.voice_changer === true ? true : undefined,
     pricing: spec.pricing,
   }
 }
@@ -741,6 +770,15 @@ export function buildTools(client: VeniceClient, cfg: Config): ToolDef[] {
         )
   const asrResults = new AsrResultStore()
   const queueDownloadUrls = new QueueDownloadUrlStore()
+  let observedVoiceChangers = new Set<string>()
+  const rememberVoiceChangers = (models: unknown): void => {
+    const found = extractVoiceChangerIds(models)
+    if (found) observedVoiceChangers = found
+  }
+  const isVoiceChangerModel = (model: string): boolean => {
+    const id = normalizeModelId(model)
+    return id.length > 0 && (KNOWN_VOICE_CHANGER_MODELS.has(id) || observedVoiceChangers.has(id))
+  }
 
   const tools: ToolDef[] = [
     // ========================================================================
@@ -1569,7 +1607,7 @@ export function buildTools(client: VeniceClient, cfg: Config): ToolDef[] {
     {
       name: 'venice_music_generate',
       title: 'Venice Music Queue',
-      description: `Queue music generation. Available models: ace-step-15, elevenlabs-music, minimax-music-v2/v25/v26, stable-audio-25, mmaudio-v2-text-to-audio, elevenlabs-sound-effects-v2.${nsfwNote}${X402_OK} Returns { model, queue_id }; poll with venice_music_status.`,
+      description: `Queue music generation. Available models: ace-step-15, elevenlabs-music, minimax-music-v2/v25/v26, stable-audio-25, mmaudio-v2-text-to-audio, elevenlabs-sound-effects-v2. Models flagged with voice_changer: true in the music catalog convert source recordings and cannot be queued here.${nsfwNote}${X402_OK} Returns { model, queue_id }; poll with venice_music_status.`,
       inputSchema: {
         prompt: z.string().min(1).max(4000),
         model: z.string().describe('Required. Music model id, e.g. "elevenlabs-music".'),
@@ -1586,6 +1624,9 @@ export function buildTools(client: VeniceClient, cfg: Config): ToolDef[] {
       },
       handler: async (args) => {
         try {
+          if (isVoiceChangerModel(args.model)) {
+            return fail(VOICE_CHANGER_MUSIC_QUEUE_ERROR)
+          }
           const { instrumental, lyrics, ...queueArgs } = args
           const resp = await client.post<{ model?: string; queue_id?: string }>(
             '/v1/audio/queue',
@@ -2058,7 +2099,11 @@ export function buildTools(client: VeniceClient, cfg: Config): ToolDef[] {
           const requestedType = type ?? 'all'
           const query = new URLSearchParams({ type: requestedType }).toString()
           const resp = await client.get<ModelCatalogResponse>(`/v1/models?${query}`)
-          const models = resp.data ?? resp.models ?? []
+          const rawModels = resp.data ?? resp.models
+          if (requestedType === 'music' || requestedType === 'all') {
+            rememberVoiceChangers(rawModels)
+          }
+          const models = rawModels ?? []
           const ids = models
             .map((m) => (typeof m === 'object' && m !== null ? (m as { id?: unknown }).id : undefined))
             .filter((id): id is string => typeof id === 'string')
@@ -2150,7 +2195,11 @@ export function buildTools(client: VeniceClient, cfg: Config): ToolDef[] {
         try {
           const query = new URLSearchParams({ type }).toString()
           const resp = await client.get<ModelCatalogResponse>(`/v1/models?${query}`)
-          const models: unknown[] = resp.data ?? resp.models ?? []
+          const rawModels = resp.data ?? resp.models
+          if (type === 'music') {
+            rememberVoiceChangers(rawModels)
+          }
+          const models: unknown[] = rawModels ?? []
           const model = models
             .filter((candidate): candidate is Record<string, unknown> =>
               typeof candidate === 'object' && candidate !== null
@@ -2187,15 +2236,40 @@ export function buildTools(client: VeniceClient, cfg: Config): ToolDef[] {
     {
       name: 'venice_audio_quote',
       title: 'Venice Music Cost Quote',
-      description: `Get a price quote for a music generation BEFORE queuing. Useful for budgeting.${NO_AUTH}`,
+      description: `Get a price quote for a music or voice-changer audio model BEFORE queuing. Models flagged with voice_changer: true in the music catalog are priced off a source recording via /v1/audio/voice-changer/quote and require duration_seconds (omit character_count). Useful for budgeting.${NO_AUTH}`,
       inputSchema: {
         model: z.string().min(1).describe('Music model id, e.g. "elevenlabs-music".'),
         duration_seconds: musicDurationSecondsSchema,
-        character_count: z.number().int().positive().optional().describe('Required for character-based pricing models.'),
+        character_count: z.number().int().positive().optional().describe('Required for character-based pricing models. Do not send for voice-changer models.'),
       },
       handler: async (args) => {
         try {
-          const resp = await client.post<unknown>('/v1/audio/quote', args)
+          const quoteAuth = cfg.apiKey ? 'apiKey' : 'none'
+          if (isVoiceChangerModel(args.model)) {
+            if (args.duration_seconds === undefined) {
+              return fail(
+                'Voice-changer quotes require duration_seconds (source recording length in seconds). ' +
+                  'Pass duration_seconds and omit character_count.',
+              )
+            }
+            if (args.character_count !== undefined) {
+              return fail(
+                'Voice-changer quotes are priced by duration_seconds and do not accept character_count. ' +
+                  'Omit character_count and retry.',
+              )
+            }
+            const resp = await client.post<unknown>(
+              '/v1/audio/voice-changer/quote',
+              {
+                model: args.model.trim(),
+                duration_seconds: args.duration_seconds,
+              },
+              undefined,
+              { auth: quoteAuth },
+            )
+            return ok(JSON.stringify(resp, null, 2))
+          }
+          const resp = await client.post<unknown>('/v1/audio/quote', args, undefined, { auth: quoteAuth })
           return ok(JSON.stringify(resp, null, 2))
         } catch (err) {
           return fail(formatToolError(err))
